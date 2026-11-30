@@ -7,6 +7,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.Objects;
@@ -43,6 +45,10 @@ public class Vehicle {
     @Column(name = "status", nullable = false)
     private VehicleStatus status;
 
+    @ManyToOne
+    @JoinColumn(name = "driver_id")
+    private Driver driver;
+
     public Vehicle() {
     }
 
@@ -63,6 +69,17 @@ public class Vehicle {
         this.brand = brand;
         this.model = model;
         this.status = status;
+    }
+
+    public Vehicle(Long id, String vehicleNumber, String company, String type, String brand, String model, VehicleStatus status, Driver driver) {
+        this.id = id;
+        this.vehicleNumber = vehicleNumber;
+        this.company = company;
+        this.type = type;
+        this.brand = brand;
+        this.model = model;
+        this.status = status;
+        this.driver = driver;
     }
 
     public Long getId() {
@@ -119,6 +136,14 @@ public class Vehicle {
 
     public void setStatus(VehicleStatus status) {
         this.status = status;
+    }
+
+    public Driver getDriver() {
+        return driver;
+    }
+
+    public void setDriver(Driver driver) {
+        this.driver = driver;
     }
 
     @Override

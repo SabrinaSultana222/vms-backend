@@ -2,10 +2,12 @@ package com.vms.backend.controller;
 
 import com.vms.backend.config.SecurityConfig;
 import com.vms.backend.config.WebConfig;
+import com.vms.backend.dto.AssignDriverRequest;
 import com.vms.backend.dto.PageResponse;
 import com.vms.backend.dto.VehicleRequest;
 import com.vms.backend.dto.VehicleResponse;
 import com.vms.backend.entity.VehicleStatus;
+import com.vms.backend.exception.DriverAlreadyAssignedException;
 import com.vms.backend.exception.DuplicateVehicleNumberException;
 import com.vms.backend.exception.GlobalExceptionHandler;
 import com.vms.backend.exception.ResourceNotFoundException;
@@ -588,6 +590,110 @@ class VehicleControllerTest {
                     .andExpect(jsonPath("$.path").value("/api/vehicles/99"));
 
             verify(vehicleService).deleteVehicle(99L);
+        }
+    }
+
+    @Nested
+    @DisplayName("Assign Driver to Vehicle Endpoints (PUT /api/vehicles/{id}/driver)")
+    class AssignDriverTests {
+
+        @Test
+        @DisplayName("PUT /api/vehicles/{id}/driver assigns driver and returns 200 OK")
+        void assignDriver_success_returns200() throws Exception {
+            VehicleResponse assignedResponse = new VehicleResponse(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    10L,
+                    "John Doe"
+            );
+            when(vehicleService.assignDriver(eq(1L), any(AssignDriverRequest.class))).thenReturn(assignedResponse);
+
+            mockMvc.perform(put("/api/vehicles/1/driver")
+                            .with(user("testuser").roles("USER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"driverId\": 10}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(1L))
+                    .andExpect(jsonPath("$.driverId").value(10L))
+                    .andExpect(jsonPath("$.driverName").value("John Doe"));
+
+            verify(vehicleService).assignDriver(eq(1L), any(AssignDriverRequest.class));
+        }
+
+        @Test
+        @DisplayName("PUT /api/vehicles/{id}/driver with null unassigns driver and returns 200 OK")
+        void unassignDriver_success_returns200() throws Exception {
+            VehicleResponse unassignedResponse = new VehicleResponse(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null,
+                    null
+            );
+            when(vehicleService.assignDriver(eq(1L), any(AssignDriverRequest.class))).thenReturn(unassignedResponse);
+
+            mockMvc.perform(put("/api/vehicles/1/driver")
+                            .with(user("testuser").roles("USER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"driverId\": null}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(1L))
+                    .andExpect(jsonPath("$.driverId").doesNotExist())
+                    .andExpect(jsonPath("$.driverName").doesNotExist());
+
+            verify(vehicleService).assignDriver(eq(1L), any(AssignDriverRequest.class));
+        }
+
+        @Test
+        @DisplayName("PUT /api/vehicles/{id}/driver returns 404 when driver not found")
+        void assignDriver_driverNotFound_returns404() throws Exception {
+            when(vehicleService.assignDriver(eq(1L), any(AssignDriverRequest.class)))
+                    .thenThrow(new ResourceNotFoundException("Driver not found with id: 99"));
+
+            mockMvc.perform(put("/api/vehicles/1/driver")
+                            .with(user("testuser").roles("USER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"driverId\": 99}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.status").value(404))
+                    .andExpect(jsonPath("$.error").value("Not Found"))
+                    .andExpect(jsonPath("$.message").value("Driver not found with id: 99"))
+                    .andExpect(jsonPath("$.path").value("/api/vehicles/1/driver"));
+        }
+
+        @Test
+        @DisplayName("PUT /api/vehicles/{id}/driver returns 409 when driver already assigned to another vehicle")
+        void assignDriver_driverAlreadyAssigned_returns409() throws Exception {
+            when(vehicleService.assignDriver(eq(1L), any(AssignDriverRequest.class)))
+                    .thenThrow(new DriverAlreadyAssignedException("Driver with id 10 is already assigned to another vehicle"));
+
+            mockMvc.perform(put("/api/vehicles/1/driver")
+                            .with(user("testuser").roles("USER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"driverId\": 10}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.error").value("Conflict"))
+                    .andExpect(jsonPath("$.message").value("Driver with id 10 is already assigned to another vehicle"))
+                    .andExpect(jsonPath("$.path").value("/api/vehicles/1/driver"));
+        }
+
+        @Test
+        @DisplayName("PUT /api/vehicles/{id}/driver returns 401 when unauthenticated")
+        void assignDriver_unauthenticated_returns401() throws Exception {
+            mockMvc.perform(put("/api/vehicles/1/driver")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"driverId\": 10}"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

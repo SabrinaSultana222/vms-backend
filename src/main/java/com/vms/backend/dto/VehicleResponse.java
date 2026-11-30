@@ -10,12 +10,20 @@ public record VehicleResponse(
         String type,
         String brand,
         String model,
-        VehicleStatus status
+        VehicleStatus status,
+        Long driverId,
+        String driverName
 ) {
+    public VehicleResponse(Long id, String vehicleNumber, String company, String type, String brand, String model, VehicleStatus status) {
+        this(id, vehicleNumber, company, type, brand, model, status, null, null);
+    }
+
     public static VehicleResponse fromEntity(Vehicle vehicle) {
         if (vehicle == null) {
             return null;
         }
+        Long driverId = vehicle.getDriver() != null ? vehicle.getDriver().getId() : null;
+        String driverName = vehicle.getDriver() != null ? vehicle.getDriver().getFullName() : null;
         return new VehicleResponse(
                 vehicle.getId(),
                 vehicle.getVehicleNumber(),
@@ -23,7 +31,9 @@ public record VehicleResponse(
                 vehicle.getType(),
                 vehicle.getBrand(),
                 vehicle.getModel(),
-                vehicle.getStatus()
+                vehicle.getStatus(),
+                driverId,
+                driverName
         );
     }
 
@@ -53,5 +63,13 @@ public record VehicleResponse(
 
     public VehicleStatus getStatus() {
         return status;
+    }
+
+    public Long getDriverId() {
+        return driverId;
+    }
+
+    public String getDriverName() {
+        return driverName;
     }
 }

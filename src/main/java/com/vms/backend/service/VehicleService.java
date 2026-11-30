@@ -1,12 +1,16 @@
 package com.vms.backend.service;
 
+import com.vms.backend.dto.AssignDriverRequest;
 import com.vms.backend.dto.PageResponse;
 import com.vms.backend.dto.VehicleRequest;
 import com.vms.backend.dto.VehicleResponse;
+import com.vms.backend.entity.Driver;
 import com.vms.backend.entity.Vehicle;
 import com.vms.backend.entity.VehicleStatus;
+import com.vms.backend.exception.DriverAlreadyAssignedException;
 import com.vms.backend.exception.DuplicateVehicleNumberException;
 import com.vms.backend.exception.ResourceNotFoundException;
+import com.vms.backend.repository.DriverRepository;
 import com.vms.backend.repository.VehicleRepository;
 import com.vms.backend.repository.VehicleSpecification;
 import jakarta.validation.Valid;
@@ -32,9 +36,11 @@ public class VehicleService {
     );
 
     private final VehicleRepository vehicleRepository;
+    private final DriverRepository driverRepository;
 
-    public VehicleService(VehicleRepository vehicleRepository) {
+    public VehicleService(VehicleRepository vehicleRepository, DriverRepository driverRepository) {
         this.vehicleRepository = vehicleRepository;
+        this.driverRepository = driverRepository;
     }
 
     @Transactional
@@ -45,6 +51,15 @@ public class VehicleService {
             throw DuplicateVehicleNumberException.forVehicleNumber(vehicleNumber);
         }
 
+        Driver driver = null;
+        if (request.driverId() != null) {
+            driver = driverRepository.findById(request.driverId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Driver not found with id: " + request.driverId()));
+            if (vehicleRepository.existsByDriverId(request.driverId())) {
+                throw new DriverAlreadyAssignedException("Driver with id " + request.driverId() + " is already assigned to a vehicle");
+            }
+        }
+
         Vehicle vehicle = new Vehicle();
         vehicle.setVehicleNumber(vehicleNumber);
         vehicle.setCompany(request.company());
@@ -52,6 +67,7 @@ public class VehicleService {
         vehicle.setBrand(request.brand());
         vehicle.setModel(request.model());
         vehicle.setStatus(request.status());
+        vehicle.setDriver(driver);
 
         try {
             Vehicle savedVehicle = vehicleRepository.save(vehicle);
@@ -167,18 +183,53 @@ public class VehicleService {
             throw DuplicateVehicleNumberException.forVehicleNumber(newVehicleNumber);
         }
 
+        Driver driver = null;
+        if (request.driverId() != null) {
+            driver = driverRepository.findById(request.driverId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Driver not found with id: " + request.driverId()));
+            if (vehicleRepository.existsByDriverIdAndIdNot(request.driverId(), id)) {
+                throw new DriverAlreadyAssignedException("Driver with id " + request.driverId() + " is already assigned to another vehicle");
+            }
+        }
+
         vehicle.setVehicleNumber(newVehicleNumber);
         vehicle.setCompany(request.company());
         vehicle.setType(request.type());
         vehicle.setBrand(request.brand());
         vehicle.setModel(request.model());
         vehicle.setStatus(request.status());
+        vehicle.setDriver(driver);
 
         try {
             Vehicle updatedVehicle = vehicleRepository.save(vehicle);
             return VehicleResponse.fromEntity(updatedVehicle);
         } catch (DataIntegrityViolationException ex) {
             throw DuplicateVehicleNumberException.forVehicleNumber(newVehicleNumber);
+        }
+    }
+
+    @Transactional
+    public VehicleResponse assignDriver(Long id, AssignDriverRequest request) {
+        Vehicle vehicle = vehicleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id: " + id));
+
+        Long driverId = request != null ? request.driverId() : null;
+        if (driverId == null) {
+            vehicle.setDriver(null);
+        } else {
+            Driver driver = driverRepository.findById(driverId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Driver not found with id: " + driverId));
+            if (vehicleRepository.existsByDriverIdAndIdNot(driverId, id)) {
+                throw new DriverAlreadyAssignedException("Driver with id " + driverId + " is already assigned to another vehicle");
+            }
+            vehicle.setDriver(driver);
+        }
+
+        try {
+            Vehicle savedVehicle = vehicleRepository.save(vehicle);
+            return VehicleResponse.fromEntity(savedVehicle);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DriverAlreadyAssignedException("Driver with id " + driverId + " is already assigned to another vehicle");
         }
     }
 

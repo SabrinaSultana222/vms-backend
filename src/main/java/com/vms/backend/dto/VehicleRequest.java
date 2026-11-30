@@ -27,8 +27,14 @@ public record VehicleRequest(
         String model,
 
         @NotNull(message = "Status is required")
-        VehicleStatus status
+        VehicleStatus status,
+
+        Long driverId
 ) {
+    public VehicleRequest(String vehicleNumber, String company, String type, String brand, String model, VehicleStatus status) {
+        this(vehicleNumber, company, type, brand, model, status, null);
+    }
+
     public String getVehicleNumber() {
         return vehicleNumber;
     }
@@ -51,5 +57,9 @@ public record VehicleRequest(
 
     public VehicleStatus getStatus() {
         return status;
+    }
+
+    public Long getDriverId() {
+        return driverId;
     }
 }

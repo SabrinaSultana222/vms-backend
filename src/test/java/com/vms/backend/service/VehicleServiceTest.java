@@ -1,12 +1,17 @@
 package com.vms.backend.service;
 
+import com.vms.backend.dto.AssignDriverRequest;
 import com.vms.backend.dto.PageResponse;
 import com.vms.backend.dto.VehicleRequest;
 import com.vms.backend.dto.VehicleResponse;
+import com.vms.backend.entity.Driver;
+import com.vms.backend.entity.DriverStatus;
 import com.vms.backend.entity.Vehicle;
 import com.vms.backend.entity.VehicleStatus;
+import com.vms.backend.exception.DriverAlreadyAssignedException;
 import com.vms.backend.exception.DuplicateVehicleNumberException;
 import com.vms.backend.exception.ResourceNotFoundException;
+import com.vms.backend.repository.DriverRepository;
 import com.vms.backend.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +46,9 @@ class VehicleServiceTest {
 
     @Mock
     private VehicleRepository vehicleRepository;
+
+    @Mock
+    private DriverRepository driverRepository;
 
     @InjectMocks
     private VehicleService vehicleService;
@@ -376,6 +385,310 @@ class VehicleServiceTest {
 
             assertThat(response).isNotNull();
             verify(vehicleRepository).findAll(any(Specification.class), any(Pageable.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Driver-Vehicle Assignment Tests")
+    class DriverAssignmentTests {
+
+        private Driver sampleDriver;
+
+        @BeforeEach
+        void initDriver() {
+            sampleDriver = new Driver(
+                    10L,
+                    "John Doe",
+                    "+1234567890",
+                    "john@example.com",
+                    "DL-12345",
+                    LocalDate.of(2028, 12, 31),
+                    DriverStatus.ACTIVE
+            );
+        }
+
+        @Test
+        @DisplayName("createVehicle assigns driver when driverId is valid and not already assigned")
+        void createVehicle_withDriverId_success() {
+            VehicleRequest requestWithDriver = new VehicleRequest(
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    10L
+            );
+
+            when(vehicleRepository.existsByVehicleNumber("DHK-11-2233")).thenReturn(false);
+            when(driverRepository.findById(10L)).thenReturn(Optional.of(sampleDriver));
+            when(vehicleRepository.existsByDriverId(10L)).thenReturn(false);
+
+            Vehicle savedEntity = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    sampleDriver
+            );
+            when(vehicleRepository.save(any(Vehicle.class))).thenReturn(savedEntity);
+
+            VehicleResponse response = vehicleService.createVehicle(requestWithDriver);
+
+            assertThat(response.getDriverId()).isEqualTo(10L);
+            assertThat(response.getDriverName()).isEqualTo("John Doe");
+            verify(driverRepository).findById(10L);
+            verify(vehicleRepository).save(any(Vehicle.class));
+        }
+
+        @Test
+        @DisplayName("createVehicle throws 404 ResourceNotFoundException when driverId does not exist")
+        void createVehicle_withNonExistentDriver_throwsNotFound() {
+            VehicleRequest requestWithDriver = new VehicleRequest(
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    99L
+            );
+
+            when(vehicleRepository.existsByVehicleNumber("DHK-11-2233")).thenReturn(false);
+            when(driverRepository.findById(99L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> vehicleService.createVehicle(requestWithDriver))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Driver not found with id: 99");
+
+            verify(vehicleRepository, never()).save(any(Vehicle.class));
+        }
+
+        @Test
+        @DisplayName("createVehicle throws 409 DriverAlreadyAssignedException when driver is already assigned to a vehicle")
+        void createVehicle_withAlreadyAssignedDriver_throwsConflict() {
+            VehicleRequest requestWithDriver = new VehicleRequest(
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    10L
+            );
+
+            when(vehicleRepository.existsByVehicleNumber("DHK-11-2233")).thenReturn(false);
+            when(driverRepository.findById(10L)).thenReturn(Optional.of(sampleDriver));
+            when(vehicleRepository.existsByDriverId(10L)).thenReturn(true);
+
+            assertThatThrownBy(() -> vehicleService.createVehicle(requestWithDriver))
+                    .isInstanceOf(DriverAlreadyAssignedException.class)
+                    .hasMessageContaining("already assigned");
+
+            verify(vehicleRepository, never()).save(any(Vehicle.class));
+        }
+
+        @Test
+        @DisplayName("updateVehicle changes or clears driver")
+        void updateVehicle_changesOrClearsDriver() {
+            Vehicle existing = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    sampleDriver
+            );
+
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+            // Test clearing driver (driverId = null)
+            VehicleRequest clearRequest = new VehicleRequest(
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+
+            Vehicle savedWithoutDriver = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+            when(vehicleRepository.save(any(Vehicle.class))).thenReturn(savedWithoutDriver);
+
+            VehicleResponse response = vehicleService.updateVehicle(1L, clearRequest);
+            assertThat(response.getDriverId()).isNull();
+            assertThat(response.getDriverName()).isNull();
+        }
+
+        @Test
+        @DisplayName("updateVehicle throws 409 when new driver is already assigned to another vehicle")
+        void updateVehicle_withAlreadyAssignedDriver_throwsConflict() {
+            Vehicle existing = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(existing));
+            when(driverRepository.findById(10L)).thenReturn(Optional.of(sampleDriver));
+            when(vehicleRepository.existsByDriverIdAndIdNot(10L, 1L)).thenReturn(true);
+
+            VehicleRequest updateRequest = new VehicleRequest(
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    10L
+            );
+
+            assertThatThrownBy(() -> vehicleService.updateVehicle(1L, updateRequest))
+                    .isInstanceOf(DriverAlreadyAssignedException.class)
+                    .hasMessageContaining("already assigned");
+
+            verify(vehicleRepository, never()).save(any(Vehicle.class));
+        }
+
+        @Test
+        @DisplayName("assignDriver successfully assigns driver to vehicle")
+        void assignDriver_success() {
+            Vehicle vehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+            when(driverRepository.findById(10L)).thenReturn(Optional.of(sampleDriver));
+            when(vehicleRepository.existsByDriverIdAndIdNot(10L, 1L)).thenReturn(false);
+
+            Vehicle savedVehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    sampleDriver
+            );
+            when(vehicleRepository.save(any(Vehicle.class))).thenReturn(savedVehicle);
+
+            VehicleResponse response = vehicleService.assignDriver(1L, new AssignDriverRequest(10L));
+
+            assertThat(response.getDriverId()).isEqualTo(10L);
+            assertThat(response.getDriverName()).isEqualTo("John Doe");
+        }
+
+        @Test
+        @DisplayName("assignDriver with null driverId clears driver assignment")
+        void assignDriver_nullDriverId_unassigns() {
+            Vehicle vehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    sampleDriver
+            );
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+
+            Vehicle savedVehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+            when(vehicleRepository.save(any(Vehicle.class))).thenReturn(savedVehicle);
+
+            VehicleResponse response = vehicleService.assignDriver(1L, new AssignDriverRequest(null));
+
+            assertThat(response.getDriverId()).isNull();
+            assertThat(response.getDriverName()).isNull();
+        }
+
+        @Test
+        @DisplayName("assignDriver throws 404 when vehicle not found")
+        void assignDriver_vehicleNotFound_throws404() {
+            when(vehicleRepository.findById(99L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> vehicleService.assignDriver(99L, new AssignDriverRequest(10L)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Vehicle not found with id: 99");
+        }
+
+        @Test
+        @DisplayName("assignDriver throws 404 when driver not found")
+        void assignDriver_driverNotFound_throws404() {
+            Vehicle vehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+            when(driverRepository.findById(99L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> vehicleService.assignDriver(1L, new AssignDriverRequest(99L)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("Driver not found with id: 99");
+        }
+
+        @Test
+        @DisplayName("assignDriver throws 409 when driver is already assigned to another vehicle")
+        void assignDriver_driverAlreadyAssigned_throws409() {
+            Vehicle vehicle = new Vehicle(
+                    1L,
+                    "DHK-11-2233",
+                    "Acme Corp",
+                    "Truck",
+                    "Volvo",
+                    "FH16",
+                    VehicleStatus.ACTIVE,
+                    null
+            );
+            when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+            when(driverRepository.findById(10L)).thenReturn(Optional.of(sampleDriver));
+            when(vehicleRepository.existsByDriverIdAndIdNot(10L, 1L)).thenReturn(true);
+
+            assertThatThrownBy(() -> vehicleService.assignDriver(1L, new AssignDriverRequest(10L)))
+                    .isInstanceOf(DriverAlreadyAssignedException.class)
+                    .hasMessageContaining("already assigned");
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.vms.backend.controller;
 
+import com.vms.backend.dto.AssignDriverRequest;
 import com.vms.backend.dto.PageResponse;
 import com.vms.backend.dto.VehicleRequest;
 import com.vms.backend.dto.VehicleResponse;
@@ -59,6 +60,15 @@ public class VehicleController {
             @Valid @RequestBody VehicleRequest request
     ) {
         VehicleResponse response = vehicleService.updateVehicle(id, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{id}/driver")
+    public ResponseEntity<VehicleResponse> assignDriver(
+            @PathVariable Long id,
+            @RequestBody(required = false) AssignDriverRequest request
+    ) {
+        VehicleResponse response = vehicleService.assignDriver(id, request);
         return ResponseEntity.ok(response);
     }
 
