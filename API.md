@@ -3,12 +3,14 @@
 Base URLs:
 - `/api/vehicles`
 - `/api/drivers`
+- `/api/maintenance`
+- `/api/documents`
 
 ---
 
 ## Overview
 
-The Vehicle Management System (VMS) provides REST endpoints for managing vehicle inventory, driver records, and vehicle-driver assignments. All requests and responses use JSON (`application/json`).
+The Vehicle Management System (VMS) provides REST endpoints for managing vehicle inventory, driver records, vehicle-driver assignments, vehicle maintenance history, and vehicle documents. Most requests and responses use JSON (`application/json`), except document uploads (`multipart/form-data`) and document downloads (binary file stream).
 
 ### Status Enums
 
@@ -22,6 +24,20 @@ Vehicle status is managed using the `VehicleStatus` enum with exactly three perm
 Driver status is managed using the `DriverStatus` enum with two permitted values:
 - `ACTIVE`
 - `INACTIVE`
+
+#### Document Type Enum
+Vehicle documents use the `DocumentType` enum with five permitted values:
+- `REGISTRATION`
+- `TAX_TOKEN`
+- `INSURANCE`
+- `FITNESS_CERTIFICATE`
+- `OTHER`
+
+#### Document Expiry Status Enum
+Document responses include a computed `expiryStatus` using the `ExpiryStatus` enum:
+- `EXPIRED`: `expiryDate` is before today
+- `EXPIRING_SOON`: `expiryDate` is today or within 30 days from today
+- `VALID`: `expiryDate` is more than 30 days from today
 
 Status values are stored as strings (`EnumType.STRING`) in the database. Any invalid status value in request bodies or query parameters will result in a `400 Bad Request` containing the standard `ErrorResponse`.
 
@@ -434,3 +450,248 @@ Deletes a driver record by ID. Deleting a driver who is currently assigned to an
   - `401 Unauthorized`: Missing or invalid JWT authentication token
   - `404 Not Found`: Driver with specified ID does not exist
   - `409 Conflict`: Cannot delete driver because the driver is currently assigned to a vehicle
+
+---
+
+## Maintenance Endpoints
+
+### 1. Create Maintenance Record
+Creates a new maintenance record for a specific vehicle.
+
+- **Method**: `POST`
+- **Path**: `/api/vehicles/{vehicleId}/maintenance`
+- **Request Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `vehicleId` (Long, required): The unique identifier of the vehicle
+- **Request Body**:
+  ```json
+  {
+    "serviceDate": "2026-05-10",
+    "type": "Oil Change",
+    "cost": 150.00,
+    "workshopVendor": "Metro Garage",
+    "notes": "Synthetic 5W-30 oil and filter"
+  }
+  ```
+  *Validation Rules*:
+  - `serviceDate`: Required (ISO date `YYYY-MM-DD`)
+  - `type`: Required (non-blank, max 100 chars)
+  - `cost`: Required (decimal `>= 0`)
+  - `workshopVendor`: Required (non-blank, max 150 chars)
+  - `notes`: Optional (max 1000 chars)
+
+- **Response**: `201 Created`
+  ```json
+  {
+    "id": 10,
+    "vehicleId": 1,
+    "vehicleNumber": "DHK-11-2233",
+    "serviceDate": "2026-05-10",
+    "type": "Oil Change",
+    "cost": 150.00,
+    "workshopVendor": "Metro Garage",
+    "notes": "Synthetic 5W-30 oil and filter"
+  }
+  ```
+- **Common Errors**:
+  - `400 Bad Request`: Validation failure (missing required fields or negative `cost`)
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Vehicle with specified `vehicleId` does not exist
+
+---
+
+### 2. List Vehicle Maintenance History (Paged)
+Retrieves maintenance history for a vehicle, ordered by newest `serviceDate` first.
+
+- **Method**: `GET`
+- **Path**: `/api/vehicles/{vehicleId}/maintenance`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `vehicleId` (Long, required): The unique identifier of the vehicle
+- **Query Parameters**:
+  | Parameter | Type | Required | Default | Description |
+  |---|---|---|---|---|
+  | `page` | Integer | No | `0` | Zero-based page index. Must be `>= 0`. |
+  | `size` | Integer | No | `10` | Page size. Must be between `1` and `100`. |
+
+- **Response**: `200 OK`
+  ```json
+  {
+    "content": [
+      {
+        "id": 10,
+        "vehicleId": 1,
+        "vehicleNumber": "DHK-11-2233",
+        "serviceDate": "2026-05-10",
+        "type": "Oil Change",
+        "cost": 150.00,
+        "workshopVendor": "Metro Garage",
+        "notes": "Synthetic 5W-30 oil and filter"
+      }
+    ],
+    "page": 0,
+    "size": 10,
+    "totalElements": 1,
+    "totalPages": 1
+  }
+  ```
+- **Common Errors**:
+  - `400 Bad Request`: Invalid `page` or `size` query parameters
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Vehicle with specified `vehicleId` does not exist
+
+---
+
+### 3. Update Maintenance Record
+Updates an existing maintenance record by its ID.
+
+- **Method**: `PUT`
+- **Path**: `/api/maintenance/{id}`
+- **Request Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `id` (Long, required): The unique identifier of the maintenance record
+- **Request Body**: Same schema and validation rules as Create Maintenance Record.
+- **Response**: `200 OK`
+  ```json
+  {
+    "id": 10,
+    "vehicleId": 1,
+    "vehicleNumber": "DHK-11-2233",
+    "serviceDate": "2026-05-10",
+    "type": "Brake Service",
+    "cost": 220.00,
+    "workshopVendor": "Metro Garage",
+    "notes": "Replaced front brake pads"
+  }
+  ```
+- **Common Errors**:
+  - `400 Bad Request`: Validation failure
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Maintenance record with specified `id` does not exist
+
+---
+
+### 4. Delete Maintenance Record
+Deletes a maintenance record by its ID.
+
+- **Method**: `DELETE`
+- **Path**: `/api/maintenance/{id}`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `id` (Long, required): The unique identifier of the maintenance record
+- **Response**: `204 No Content`
+- **Common Errors**:
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Maintenance record with specified `id` does not exist
+
+---
+
+## Vehicle Document Endpoints
+
+### 1. Upload Vehicle Document
+Uploads a document file for a vehicle using `multipart/form-data`. Files are stored on disk in the configured uploads directory (`vms.uploads.dir`, default `./uploads`) using a random generated filename.
+
+- **Method**: `POST`
+- **Path**: `/api/vehicles/{vehicleId}/documents`
+- **Request Headers**:
+  - `Content-Type: multipart/form-data`
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `vehicleId` (Long, required): The unique identifier of the vehicle
+- **Form Data Fields**:
+  - `documentType` (String/Enum, required): One of `REGISTRATION`, `TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `OTHER`
+  - `expiryDate` (Date, required): ISO date `YYYY-MM-DD`
+  - `file` (File, required): Allowed formats: PDF (`application/pdf`), JPG (`image/jpeg`), PNG (`image/png`). Maximum size: `5MB`.
+
+- **Response**: `201 Created`
+  ```json
+  {
+    "id": 10,
+    "vehicleId": 1,
+    "vehicleNumber": "DHK-11-2233",
+    "documentType": "INSURANCE",
+    "expiryDate": "2027-05-01",
+    "expiryStatus": "VALID",
+    "originalFileName": "insurance.pdf",
+    "contentType": "application/pdf",
+    "fileSize": 102400,
+    "uploadedAt": "2026-05-01T10:00:00Z"
+  }
+  ```
+- **Common Errors**:
+  - `400 Bad Request`: Missing fields, invalid `documentType` or `expiryDate`, unsupported file type (only PDF, JPG, PNG allowed), empty file, or file exceeds 5MB
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Vehicle with specified `vehicleId` does not exist
+
+---
+
+### 2. List Vehicle Documents
+Retrieves all documents for a vehicle with computed `expiryStatus`.
+
+- **Method**: `GET`
+- **Path**: `/api/vehicles/{vehicleId}/documents`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `vehicleId` (Long, required): The unique identifier of the vehicle
+- **Response**: `200 OK`
+  ```json
+  [
+    {
+      "id": 10,
+      "vehicleId": 1,
+      "vehicleNumber": "DHK-11-2233",
+      "documentType": "INSURANCE",
+      "expiryDate": "2027-05-01",
+      "expiryStatus": "VALID",
+      "originalFileName": "insurance.pdf",
+      "contentType": "application/pdf",
+      "fileSize": 102400,
+      "uploadedAt": "2026-05-01T10:00:00Z"
+    }
+  ]
+  ```
+- **Common Errors**:
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Vehicle with specified `vehicleId` does not exist
+
+---
+
+### 3. Download Vehicle Document
+Downloads the stored document file. Requires JWT authentication.
+
+- **Method**: `GET`
+- **Path**: `/api/documents/{id}/download`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `id` (Long, required): The unique identifier of the document
+- **Response**: `200 OK`
+  - `Content-Type`: Stored document MIME type (`application/pdf`, `image/jpeg`, or `image/png`)
+  - `Content-Disposition`: `attachment; filename="<originalFileName>"`
+  - Body: Binary file content
+- **Common Errors**:
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Document or file on disk does not exist
+
+---
+
+### 4. Delete Vehicle Document
+Deletes a document record and removes its stored file from disk.
+
+- **Method**: `DELETE`
+- **Path**: `/api/documents/{id}`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Path Parameters**:
+  - `id` (Long, required): The unique identifier of the document
+- **Response**: `204 No Content`
+- **Common Errors**:
+  - `401 Unauthorized`: Missing or invalid JWT authentication token
+  - `404 Not Found`: Document with specified `id` does not exist
