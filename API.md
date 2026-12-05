@@ -5,6 +5,7 @@ Base URLs:
 - `/api/drivers`
 - `/api/maintenance`
 - `/api/documents`
+- `/api/dashboard`
 
 ---
 
@@ -695,3 +696,37 @@ Deletes a document record and removes its stored file from disk.
 - **Common Errors**:
   - `401 Unauthorized`: Missing or invalid JWT authentication token
   - `404 Not Found`: Document with specified `id` does not exist
+
+---
+
+## Dashboard Endpoints
+
+### 1. Get Dashboard Summary
+Retrieves aggregated fleet, driver, document expiry, and maintenance statistics using database count/sum queries.
+
+- **Method**: `GET`
+- **Path**: `/api/dashboard/summary`
+- **Request Headers**:
+  - `Authorization: Bearer <jwt-token>`
+- **Response**: `200 OK`
+  ```json
+  {
+    "totalVehicles": 12,
+    "activeVehicles": 7,
+    "inactiveVehicles": 2,
+    "maintenanceVehicles": 3,
+    "totalDrivers": 9,
+    "expiredDocuments": 1,
+    "expiringSoonDocuments": 3,
+    "totalMaintenanceRecords": 20,
+    "totalMaintenanceCost": 4321.50,
+    "maintenanceCountLast30Days": 6
+  }
+  ```
+  *Field Notes*:
+  - `expiredDocuments`: Documents whose `expiryDate` is strictly before today.
+  - `expiringSoonDocuments`: Documents whose `expiryDate` is between today and 30 days from today (inclusive).
+  - `totalMaintenanceCost`: Sum of all maintenance record costs (`0` when there are no maintenance records).
+  - `maintenanceCountLast30Days`: Maintenance records with `serviceDate` within the last 30 days (`today - 30 days` through `today`, inclusive).
+- **Common Errors**:
+  - `401 Unauthorized`: Missing or invalid JWT authentication token

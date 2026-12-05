@@ -64,4 +64,29 @@ class VehicleDocumentRepositoryTest {
         assertThat(docs.get(0).getDocumentType()).isEqualTo(DocumentType.INSURANCE);
         assertThat(docs.get(1).getDocumentType()).isEqualTo(DocumentType.REGISTRATION);
     }
+
+    @Test
+    @DisplayName("countByExpiryDateBefore and countByExpiryDateBetween match expired and expiringSoon boundaries")
+    void countExpiryBuckets_respectsInclusiveBoundaries() {
+        LocalDate today = LocalDate.now();
+        vehicleDocumentRepository.save(new VehicleDocument(
+                vehicle, DocumentType.FITNESS_CERTIFICATE, today,
+                "fit.pdf", "uuid-4.pdf", "application/pdf", 400L, Instant.parse("2026-03-02T10:00:00Z")
+        ));
+        vehicleDocumentRepository.save(new VehicleDocument(
+                vehicle, DocumentType.OTHER, today.plusDays(30),
+                "other.pdf", "uuid-5.pdf", "application/pdf", 500L, Instant.parse("2026-03-03T10:00:00Z")
+        ));
+        vehicleDocumentRepository.save(new VehicleDocument(
+                vehicle, DocumentType.OTHER, today.plusDays(31),
+                "other2.pdf", "uuid-6.pdf", "application/pdf", 600L, Instant.parse("2026-03-04T10:00:00Z")
+        ));
+
+        assertThat(vehicleDocumentRepository.countByExpiryDateBefore(today)).isEqualTo(1);
+        assertThat(vehicleDocumentRepository.countByExpiryDateBetween(today, today.plusDays(30))).isEqualTo(3);
+
+        vehicleDocumentRepository.deleteAll();
+        assertThat(vehicleDocumentRepository.countByExpiryDateBefore(today)).isZero();
+        assertThat(vehicleDocumentRepository.countByExpiryDateBetween(today, today.plusDays(30))).isZero();
+    }
 }

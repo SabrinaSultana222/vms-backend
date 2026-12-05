@@ -78,4 +78,28 @@ class MaintenanceRecordRepositoryTest {
         assertThat(page1.getContent()).hasSize(1);
         assertThat(page1.getContent().get(0).getServiceDate()).isEqualTo(LocalDate.of(2026, 1, 15));
     }
+
+    @Test
+    @DisplayName("sumTotalCost returns total cost or 0 when empty")
+    void sumTotalCost_returnsSumAndZeroWhenEmpty() {
+        assertThat(maintenanceRecordRepository.sumTotalCost()).isEqualByComparingTo("490.00");
+
+        maintenanceRecordRepository.deleteAll();
+        assertThat(maintenanceRecordRepository.sumTotalCost()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    @DisplayName("countByServiceDateBetween includes boundary dates and excludes out-of-range dates")
+    void countByServiceDateBetween_respectsBoundaries() {
+        LocalDate end = LocalDate.of(2026, 3, 20);
+        LocalDate start = end.minusDays(30); // 2026-02-18
+
+        // Setup has: 2026-01-15 (before), 2026-02-10 (before), 2026-03-20 (on end), 2026-04-01 (after)
+        // Add boundary record on start date (2026-02-18)
+        maintenanceRecordRepository.save(new MaintenanceRecord(
+                vehicle, start, "Boundary Service", new BigDecimal("50.00"), "Shop D", null
+        ));
+
+        assertThat(maintenanceRecordRepository.countByServiceDateBetween(start, end)).isEqualTo(2);
+    }
 }

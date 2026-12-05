@@ -1,6 +1,7 @@
 package com.vms.backend.repository;
 
 import com.vms.backend.entity.Vehicle;
+import com.vms.backend.entity.VehicleStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -21,4 +22,6 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long>, JpaSpec
     boolean existsByDriverIdAndIdNot(Long driverId, Long id);
 
     Optional<Vehicle> findByDriverId(Long driverId);
+
+    long countByStatus(VehicleStatus status);
 }

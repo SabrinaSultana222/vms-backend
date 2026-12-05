@@ -120,4 +120,17 @@ class VehicleRepositoryTest {
         assertThat(page1.getContent().get(0).getVehicleNumber()).isEqualTo("DHK-99-8877");
         assertThat(page1.getContent().get(1).getVehicleNumber()).isEqualTo("SYL-33-4455");
     }
+
+    @Test
+    @DisplayName("countByStatus returns counts per VehicleStatus without loading rows")
+    void countByStatus_returnsExpectedCounts() {
+        assertThat(vehicleRepository.count()).isEqualTo(4);
+        assertThat(vehicleRepository.countByStatus(VehicleStatus.ACTIVE)).isEqualTo(2);
+        assertThat(vehicleRepository.countByStatus(VehicleStatus.INACTIVE)).isEqualTo(1);
+        assertThat(vehicleRepository.countByStatus(VehicleStatus.MAINTENANCE)).isEqualTo(1);
+
+        vehicleRepository.deleteAll();
+        assertThat(vehicleRepository.count()).isZero();
+        assertThat(vehicleRepository.countByStatus(VehicleStatus.ACTIVE)).isZero();
+    }
 }
