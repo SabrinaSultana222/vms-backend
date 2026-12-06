@@ -16,8 +16,19 @@ public class JwtService {
     private final SecretKey signingKey;
     private static final long EXPIRATION_MS = 2 * 60 * 60 * 1000L; // 2 hours
 
-    public JwtService(@Value("${vms.jwt.secret}") String secret) {
-        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    public JwtService(@Value("${vms.jwt.secret:}") String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "VMS_JWT_SECRET (vms.jwt.secret) must be set and non-blank."
+            );
+        }
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "VMS_JWT_SECRET (vms.jwt.secret) must be at least 32 bytes (256 bits) for HS256."
+            );
+        }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
     }
 
     public String generateToken(String subject) {

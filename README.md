@@ -33,6 +33,18 @@ Spring Boot REST API for the Vehicle Management System (VMS). Frontend: [vms-fro
 3. Start the app: `./mvnw spring-boot:run` (Windows: `.\mvnw spring-boot:run`)
 4. Health check: http://localhost:8080/api/health
 
+## Deployment (Docker / Render)
+Build and run with the root `Dockerfile`. Configure the following environment variables in your deployment environment:
+- `PORT`
+- `CORS_ALLOWED_ORIGINS`
+- `SPRING_DATASOURCE_URL`
+- `SPRING_DATASOURCE_USERNAME`
+- `SPRING_DATASOURCE_PASSWORD`
+- `VMS_AUTH_USERNAME`
+- `VMS_AUTH_PASSWORD`
+- `VMS_JWT_SECRET`
+- `SPRING_PROFILES_ACTIVE` (optional)
+
 ## Tests
 `./mvnw test`
 
